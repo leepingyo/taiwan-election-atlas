@@ -39,7 +39,7 @@ for(const file of ['index.html','embed.html']){
  assert.ok(elements.get('detail').innerHTML.includes('62.50%（1,250／2,000 所）'));
  vm.runInContext("county='臺北市';tab='mayor';officialProgressByCounty={};renderDetail()",context);
  assert.ok(elements.get('detail').innerHTML.includes('官方尚未提供此縣市開票百分比'));
- assert.ok(elements.get('detail').innerHTML.includes('每 30 秒檢查更新'));
+ assert.ok(elements.get('detail').innerHTML.includes('每 30 秒檢查已發布資料'));
  vm.runInContext("county='';liveResults['臺北市'].mayor=[['蔣萬安','中國國民黨',1500,true],['沈伯洋','民主進步黨',1200,false]];renderDetail()",context);
  assert.equal((elements.get('detail').innerHTML.match(/class="elected-badge"/g)||[]).length,1,file+' homepage official elected badge');
  vm.runInContext("county='臺北市';tab='mayor';renderDetail()",context);

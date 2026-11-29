@@ -1,0 +1,15 @@
+/data/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/data/party-seats-2022.json
+  Cache-Control: public, max-age=86400
+/data/visitors.json
+  Cache-Control: public, max-age=300
+/api/live2026
+  X-Atlas-Delivery: static-pages
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/api/2026
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
