@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const snapshot=JSON.parse(await readFile(new URL('../public/data/cec-final-2026.json',import.meta.url),'utf8'));
+assert.equal(snapshot.coverage.mayor.verified,22);assert.equal(snapshot.coverage.council.verified,221);assert.equal(snapshot.coverage.townMayor.verified,198);
+for(const kind of ['mayor','council','townMayor'])assert.equal(snapshot.coverage[kind].missing.length,0);
+const summary=JSON.parse(await readFile(new URL('../public/data/party-seats-2026.json',import.meta.url),'utf8'));
+assert.equal(summary.national.mayor.totalSeats,22);assert.equal(summary.national.council.totalSeats,919);assert.equal(summary.national.townMayor.totalSeats,198);
+for(const file of ['index.html','embed.html']){
+ const html=await readFile(new URL('../public/'+file,import.meta.url),'utf8'),app=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
+ const tags=Object.fromEntries([...html.matchAll(/<script id="([^"]+)" type="application\/json">([\s\S]*?)<\/script>/g)].map(m=>[m[1],m[2]]));
+ const elements=new Map(['map-data','preset','detail','heading','panel-kicker','subheading','partySeats','official-final-data','party-seat-data','party-seat-baseline'].map(id=>[id,{textContent:tags[id]||(id==='preset'?'{}':''),innerHTML:'',querySelectorAll:()=>[]} ]));
+ const context=vm.createContext({document:{documentElement:{classList:{add(){}}},addEventListener(){},getElementById:id=>elements.get(id)||null},location:{pathname:'/'+file,search:''},URLSearchParams,URL,localStorage:{getItem:()=>null}});
+ vm.runInContext(app.slice(0,app.indexOf('function navigate('))+app.slice(app.indexOf('const mayorPortrait ='),app.indexOf('function districtButtons('))+app.slice(app.indexOf('function renderDetail(){'),app.indexOf('function render(){'))+app.slice(app.indexOf('function validRecord('),app.indexOf('function showEmbedCode(')),context);
+ vm.runInContext('bootstrapFinalResults();renderDetail()',context);
+ assert.equal(vm.runInContext('Object.keys(liveResults).length',context),22);
+ assert.ok(elements.get('detail').innerHTML.includes('正式當選公告尚未核實發布'));
+ assert.ok(elements.get('partySeats').innerHTML.includes('各政黨席次與增減'));
+ assert.ok(elements.get('partySeats').innerHTML.includes('－3')&&elements.get('partySeats').innerHTML.includes('＋5'));
+ vm.runInContext("partySeatKind='council';renderPartySeats()",context);
+ assert.ok(elements.get('partySeats').innerHTML.includes('919')&&elements.get('partySeats').innerHTML.includes('910')&&elements.get('partySeats').innerHTML.includes('＋9'));
+ vm.runInContext("county='雲林縣';tab='council';councilChoice='1';renderDetail()",context);
+ assert.ok(elements.get('detail').innerHTML.includes('廖郁賢：婦女應當選'));
+ assert.ok(elements.get('detail').innerHTML.includes('排擠'));
+ vm.runInContext("county='金門縣';tab='townMayor';townMayorChoice='金湖鎮';renderDetail()",context);
+ assert.ok(elements.get('detail').innerHTML.includes('蔡乃靖')&&elements.get('detail').innerHTML.includes('6,584 票')&&elements.get('detail').innerHTML.includes('class="elected-badge"'));
+ vm.runInContext("county='臺北市';partySeatKind='townMayor';renderPartySeats()",context);
+ assert.ok(elements.get('partySeats').innerHTML.includes('此範圍無本項民選職務'));
+ assert.equal(vm.runInContext('installFinalElectionSnapshot(JSON.parse(document.getElementById("official-final-data").textContent))',context),true,file+' repeat snapshot does not crash');
+ assert.equal(vm.runInContext('installFinalElectionSnapshot({schemaVersion:1,electionYear:2026,status:"live_count",results:{},updatedAt:new Date().toISOString()})',context),false);
+ console.log('PASS '+file+': embedded final results, official symbols, quota notes, party seats/deltas, non-elected districts excluded, announcement distinction');
+}

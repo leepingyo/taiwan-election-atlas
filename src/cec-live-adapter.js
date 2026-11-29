@@ -17,7 +17,7 @@ export function parseCandidateTable(html,target){
  for(const [,table] of tables){
   const head=table.match(/<thead\b[^>]*>([\s\S]*?)<\/thead>/i)?.[1]||'';
   const headers=[...head.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].map(m=>clean(m[1]));
-  const name=headers.findIndex(h=>h==='姓名'||h==='候選人姓名'),party=headers.findIndex(h=>/政黨/.test(h)),votes=headers.findIndex(h=>h==='得票數'),elected=headers.findIndex(h=>/當選/.test(h));
+  const name=headers.findIndex(h=>h==='姓名'||h==='候選人姓名'),party=headers.findIndex(h=>/政黨/.test(h)),votes=headers.findIndex(h=>h==='得票數'),elected=headers.findIndex(h=>/當選/.test(h)||(h==='註記'&&hasOfficialElectionLegend(html)));
   if(name<0||party<0||votes<0)continue;
   const body=table.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i)?.[1];if(!body)throw Error('Missing result rows');
   const rows=[];const seen=new Set();
@@ -25,6 +25,9 @@ export function parseCandidateTable(html,target){
    const cells=[...tr.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1]));
    if(cells.length!==headers.length)throw Error('Unexpected columns');
    const n=cells[name],p=cells[party].replace('無黨籍及未經政黨推薦','無黨籍'),v=number(cells[votes]);
+   // Official final tables can retain a withdrawn/deleted ballot slot with no identity.
+   // Preserve no invented candidate: accept only a wholly blank identity with explicit zero.
+   if(!n&&!p&&v===0&&(!target.names||!target.names.length)&&(elected<0||!cells[elected]))continue;
    if(!n||!p||!Number.isSafeInteger(v)||v<0||seen.has(n))throw Error('Invalid result row');
    if(target.names&&!target.names.includes(n))throw Error('Candidate identity mismatch');
    seen.add(n);rows.push([n,p,v,elected>=0&&/^(?:當選|當選人|\*|◎|●|○|(?:婦女|女性)(?:保障|應當選)?名額(?:調整)?當選)$/.test(cells[elected])]);
@@ -41,8 +44,12 @@ export function parseCouncilMetadata(html,rows){
   const reason=cells.find(c=>/^(?:婦女|女性)(?:保障|應當選)?名額(?:調整)?當選$/.test(c));
   if(reason){const r=rows.find(r=>r[3]&&cells.includes(r[0]));if(r)notes.push({name:r[0],reason});}
  }
- return {seats:number(s.match(/(?:^|\s)應選人數\s*[：:]\s*(\d+)/)?.[1]||''),womenSeats:number(s.match(/婦女應當選名額\s*[：:]\s*(\d+)/)?.[1]||''),officialWinnersAvailable:[...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].some(m=>/當選/.test(clean(m[1]))),womenQuotaNotes:notes};
+ for(const [,tr] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){const cells=[...tr.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1]));if(cells.includes('●')&&rows.some(r=>r[3]&&cells.includes(r[0])))notes.push({name:rows.find(r=>r[3]&&cells.includes(r[0]))[0],reason:'婦女應當選'});}
+ return {seats:number(s.match(/(?:^|\s)應選人數\s*[：:]\s*(\d+)/)?.[1]||''),womenSeats:number(s.match(/婦女應當選名額\s*[：:]\s*(\d+)/)?.[1]||''),officialWinnersAvailable:[...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gi)].some(m=>/當選/.test(clean(m[1]))||(clean(m[1])==='註記'&&hasOfficialElectionLegend(html))),womenQuotaNotes:notes};
 }
+export function hasOfficialElectionLegend(html){return /◎\s*當選/.test(clean(html))&&/註記說明/.test(clean(html));}
+export function parseOfficialResultMetadata(html){const s=clean(html),progress=parseProgress(html);return {progress,countingComplete:!!progress&&progress.completed===progress.total&&progress.total>0,officialWinnersAvailable:hasOfficialElectionLegend(html),sourceDataTime:s.match(/資料時間\s*[:：]\s*(\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2})/)?.[1]||null,announcementStatus:'not_verified',announcementMessage:'計票網站註記不等於正式當選公告；正式公告尚未在此資料源核實'};}
+export function parseOfficialSpecialNotes(html,rows){const notes=[];for(const [,tr] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){const cells=[...tr.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1]));const row=rows.find(r=>cells.includes(r[0]));if(!row)continue;const mark=cells[0],reasons={'●':'婦女應當選','-':'排擠','?':'同票待抽籤','＜':'未達最低當選票數'};if(reasons[mark])notes.push({name:row[0],mark,note:reasons[mark],reason:reasons[mark]});}return notes;}
 export function councilRevision(metadata,rows,previousRows,previousMetadata,updatedAt){
  const before=(previousRows||[]).filter(r=>r[3]).map(r=>r[0]).sort(),after=rows.filter(r=>r[3]).map(r=>r[0]).sort();
  const changed=metadata.officialWinnersAvailable&&before.length>0&&JSON.stringify(before)!==JSON.stringify(after);
@@ -111,16 +118,17 @@ export async function official2026(request,env){
    try{await env.VISITORS?.prepare('INSERT INTO election_feed_cache(scope,payload) VALUES (?,?) ON CONFLICT(scope) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(payload)).run();}catch{}
    return reply(payload);
   }
-  const targets=config.targets.filter(t=>t.kind===kind&&(!county||t.county===county));
+  const targets=config.targets.filter(t=>t.kind===kind&&(!county||t.county===county)&&(kind!=='townMayor'||t.county.endsWith('縣')));
   if(!targets.length)return reply({...base,status:'not_applicable',message:'此行政區無此項選舉'});
-  const results={},errors=[],progressByCounty={},councilMetadata={};let successful=0,previous=null;
+  const results={},errors=[],progressByCounty={},councilMetadata={},resultMetadata={};let successful=0,previous=null;
   if(kind==='council')try{const row=await env.VISITORS?.prepare('SELECT payload FROM election_feed_cache WHERE scope=?').bind(key).first();if(row)previous=JSON.parse(row.payload);}catch{}
   // Limit concurrency and keep each request within the Workers Free subrequest limit.
   for(let start=0;start<targets.length;start+=5)await Promise.all(targets.slice(start,start+5).map(async t=>{
    try{
     const html=await text(new URL(t.path,local.url).href),rows=parseCandidateTable(html,t);
+    ((resultMetadata[t.county]||={})[kind]||={})[t.id||'0']={...parseOfficialResultMetadata(html),specialNotes:parseOfficialSpecialNotes(html,rows),sourceUrl:new URL(t.path,local.url).href};
     if(kind==='mayor'){const progress=parseProgress(html);if(progress)progressByCounty[t.county]=progress;}
-    if(kind==='council'){const meta=councilRevision(parseCouncilMetadata(html,rows),rows,previous?.results?.[t.county]?.council?.[t.id],previous?.councilMetadata?.[t.county]?.[t.id],new Date().toISOString());meta.sourceUrl=new URL(t.path,local.url).href;(councilMetadata[t.county]||={})[t.id]=meta;}
+    if(kind==='council'){const meta=councilRevision(parseCouncilMetadata(html,rows),rows,previous?.results?.[t.county]?.council?.[t.id],previous?.councilMetadata?.[t.county]?.[t.id],new Date().toISOString());meta.sourceUrl=new URL(t.path,local.url).href;meta.specialNotes=parseOfficialSpecialNotes(html,rows);(councilMetadata[t.county]||={})[t.id]=meta;}
     const c=results[t.county]||={};
     if(t.kind==='mayor')c.mayor=rows;
     else(c[t.kind]||={})[t.id]=rows;
@@ -129,14 +137,16 @@ export async function official2026(request,env){
   }));
   if(!successful)throw Error('No verified count tables');
   if(errors.length)try{const cached=await env.VISITORS?.prepare('SELECT payload FROM election_feed_cache WHERE scope=?').bind(key).first();if(cached){const old=JSON.parse(cached.payload);for(const [c,e] of Object.entries(old.results||{})){const fresh=results[c]||={};for(const [k,v] of Object.entries(e))fresh[k]=Array.isArray(v)?fresh[k]||v:{...v,...fresh[k]};}}}catch{}
+  if(errors.length)try{const r=await env.ASSETS.fetch(new Request('https://assets.local/data/cec-final-2026.json'));if(r.ok){const old=await r.json();if(old.electionYear===2026&&old.sourceUrl===portal)for(const failed of errors){const value=old.results?.[failed.county]?.[kind],rows=kind==='mayor'?value:value?.[failed.id];if(!rows)continue;const c=results[failed.county]||={};if(kind==='mayor')c.mayor=rows;else(c[kind]||={})[failed.id]=rows;((resultMetadata[failed.county]||={})[kind]||={})[failed.id||'0']={...old.resultMetadata?.[failed.county]?.[kind]?.[failed.id||'0'],stale:true};if(kind==='council'&&old.councilMetadata?.[failed.county]?.[failed.id])(councilMetadata[failed.county]||={})[failed.id]=old.councilMetadata[failed.county][failed.id];}}}catch{}
   if(kind==='council'&&previous?.councilMetadata)for(const [c,m] of Object.entries(previous.councilMetadata))councilMetadata[c]={...m,...councilMetadata[c]};
-  const payload={...base,status:local.stage==='final'?'final_results':'live_count',updatedAt:new Date().toISOString(),results,partial:errors.length>0,unavailable:errors,...(kind==='mayor'?{progressByCounty}:kind==='council'?{councilMetadata}:{})};
+  const payload={...base,status:local.stage==='final'?'final_results':'live_count',officialStage:local.stage,announcement:{status:'not_verified',message:'計票網站註記不等於正式當選公告'},resultMetadata,updatedAt:new Date().toISOString(),results,partial:errors.length>0,unavailable:errors,...(kind==='mayor'?{progressByCounty}:kind==='council'?{councilMetadata}:{})};
   const ps=Object.values(progressByCounty);
   if(kind==='mayor'&&!county&&!errors.length&&ps.length===22&&ps.every(p=>Number.isSafeInteger(p.completed)&&Number.isSafeInteger(p.total))){const completed=ps.reduce((n,p)=>n+p.completed,0),total=ps.reduce((n,p)=>n+p.total,0);payload.progress={completed,total,percent:Math.round(completed/total*10000)/100};}
   try{await env.VISITORS?.prepare('INSERT INTO election_feed_cache(scope,payload) VALUES (?,?) ON CONFLICT(scope) DO UPDATE SET payload=excluded.payload').bind(key,JSON.stringify(payload)).run();}catch{}
   return reply(payload);
  }catch(error){
   try{const cached=await env.VISITORS?.prepare('SELECT payload FROM election_feed_cache WHERE scope=?').bind(key).first();if(cached){const p=JSON.parse(cached.payload);return reply({...p,stale:true,message:'官方來源暫不可用，保留上次驗證資料'});}}catch{}
+  try{const r=await env.ASSETS.fetch(new Request('https://assets.local/data/cec-final-2026.json'));if(r.ok){const p=await r.json();if(p.electionYear===2026&&p.sourceUrl===portal&&p.results){const results={};for(const [c,v] of Object.entries(p.results))if(!county||county===c){if(v[kind])results[c]={[kind]:v[kind]};}if(Object.keys(results).length)return reply({...p,...base,results,stale:true,snapshot:true,message:'官方來源暫不可用，保留已核對的官方快照'});}}}catch{}
   return reply({...base,status:'source_unavailable',diagnostic:/^Official HTTP \d+$/.test(error.message)?error.message:'Official data unavailable or unconfirmed',message:'官方計票資料尚未公布、暫不可用或格式待確認；不顯示推算票數'},503);
  }
 }
