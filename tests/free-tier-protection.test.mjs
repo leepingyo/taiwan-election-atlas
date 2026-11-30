@@ -24,5 +24,5 @@ const afterFirst=queries;await handleVisitors(get(),env);assert.equal(queries,af
 const routes=JSON.parse(await readFile(new URL('../public/_routes.json',import.meta.url),'utf8'));assert.deepEqual(routes.include,['/api/visitors']);
 const redirects=await readFile(new URL('../public/_redirects',import.meta.url),'utf8');assert.ok(redirects.includes('/api/live2026 /data/cec-public-feed-2026.json 200'));
 const feed=JSON.parse(await readFile(new URL('../public/data/cec-public-feed-2026.json',import.meta.url),'utf8'));assert.equal(Object.keys(feed.results).length,22);assert.ok(feed.referendum.electorate>0);
-const app=await readFile(new URL('../public/index.html',import.meta.url),'utf8');assert.ok(app.includes('const requests=[];'));assert.ok(!app.includes("requests.push('?county='"));assert.ok(app.includes('setInterval(syncOfficialCounts,30000)'));
+const app=await readFile(new URL('../public/index.html',import.meta.url),'utf8');assert.ok(app.includes('const requests=[];'));assert.ok(!app.includes("requests.push('?county='"));assert.ok(!app.includes('setInterval(syncOfficialCounts,30000)'));assert.ok(!app.includes("document.addEventListener('visibilitychange'"));
 console.log('PASS quota protection: atomic daily cap, duplicate dedup, UTC reset, no fake count, cached GET avoids D1, election API bypasses Workers, one public feed retains all scopes and referendum');

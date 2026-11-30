@@ -12,7 +12,7 @@ const context=vm.createContext({document:{hidden:false,documentElement:{classLis
  assert.ok(elements.get('refOppose').textContent.includes('6,789 票'));
  assert.ok(elements.get('refSupport').textContent.includes((100*12345/(12345+6789)).toFixed(2)+'%'));
  assert.ok(elements.get('refNote').textContent.includes('80.00%（32／40 所）'));
- assert.ok(elements.get('refNote').textContent.includes('每 30 秒檢查已發布資料'));
+ assert.ok(elements.get('refNote').textContent.includes('僅於中選會新公告或更正核實後更新'));
  assert.ok(elements.get('refOutcome').textContent.includes('目前符合通過條件'));
  assert.ok(elements.get('refThresholds').textContent.includes('7,500 票'));
  assert.equal(vm.runInContext("referendumOutcome({support:5000959,oppose:1,electorate:20003835},'final_results').passed",context),true);
