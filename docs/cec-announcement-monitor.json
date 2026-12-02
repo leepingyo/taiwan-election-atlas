@@ -2,11 +2,48 @@
   "schemaVersion": 1,
   "electionYear": 2026,
   "createdAt": "2026-11-30T03:35:41.228Z",
-  "lastPublishedSnapshotAt": "2026-11-29T08:33:40.614Z",
+  "lastPublishedSnapshotAt": "2026-12-02T05:32:51.813Z",
   "officialSources": [
     "https://info.cec.gov.tw/vote2026/",
     "https://info.cec.gov.tw/"
   ],
-  "appliedAnnouncements": [],
+  "appliedAnnouncements": [
+    {
+      "type": "vote_count_correction",
+      "scope": "臺北市直轄市長選舉／中山區第0929投開票所",
+      "sourceDataTime": "2026-12-01T18:05:00+08:00",
+      "verifiedAt": "2026-12-02T05:32:51.813Z",
+      "sourceUrls": [
+        "https://vote.cec.gov.tw/2026-local/zh-TW/TC/63000000000000000.html",
+        "https://vote.cec.gov.tw/2026-local/zh-TW/TC/63000000400000000.html",
+        "https://www.cna.com.tw/news/aipl/202612010299.aspx"
+      ],
+      "changes": [
+        {
+          "name": "蔣萬安",
+          "city": [
+            781312,
+            781665
+          ],
+          "district": [
+            64649,
+            65002
+          ]
+        },
+        {
+          "name": "蕭文乾",
+          "city": [
+            2017,
+            1664
+          ],
+          "district": [
+            492,
+            139
+          ]
+        }
+      ],
+      "note": "市、區有效票總數及當選註記未變。更正頁的已送投票所欄位顯示 0，保留原已核對的完成進度。此為計票資料更正，非正式當選公告。"
+    }
+  ],
   "policy": "僅於核實相關中選會或地方選委會新公告/更正時更新及發布；無新公告不改資料、不部署。"
 }
